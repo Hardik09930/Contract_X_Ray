@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Understand contract terms and identify clauses that may need a closer look.">
+    <title>Contract X-Ray</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="container header-content">
+            <div>
+                <h1>Contract X-Ray</h1>
+                <p class="header-subtitle">Understand the terms before you agree.</p>
+            </div>
+            <a class="text-link" href="#scan-history">Scan history</a>
+        </div>
+    </header>
+
+    <main class="container page-content">
+        <section class="panel upload-panel" aria-labelledby="scan-heading">
+            <div class="section-heading">
+                <div>
+                    <h2 id="scan-heading">Check a contract</h2>
+                    <p>Upload a PDF or screenshot, or paste a public webpage link.</p>
+                </div>
+            </div>
+
+            <form id="analysis-form">
+                <div class="form-group">
+                    <label for="company-name">Company name <span class="optional-label">(optional)</span></label>
+                    <input
+                        type="text"
+                        id="company-name"
+                        name="company_name"
+                        maxlength="100"
+                        placeholder="For example, Example Finance"
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="contract-file">Upload a document or screenshot</label>
+                    <input
+                        type="file"
+                        id="contract-file"
+                        name="file"
+                        accept=".pdf,.png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,application/pdf,image/*"
+                    >
+                    <p class="field-help">PDF, PNG, JPG, WEBP or TIFF. Maximum file size: 15 MB.</p>
+                </div>
+
+                <div class="form-divider"><span>OR</span></div>
+
+                <div class="form-group">
+                    <label for="contract-url">Public webpage or PDF URL</label>
+                    <input
+                        type="url"
+                        id="contract-url"
+                        name="url"
+                        placeholder="https://example.com/terms"
+                        autocomplete="url"
+                    >
+                    <p class="field-help">The link must be publicly accessible without signing in.</p>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" id="analyze-button" class="button button-primary">Analyze contract</button>
+                    <button type="reset" id="clear-button" class="button button-secondary">Clear</button>
+                </div>
+                <p id="form-message" class="message" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+
+        <section id="result-section" class="panel result-panel" aria-labelledby="result-heading" hidden>
+            <div class="section-heading result-heading-row">
+                <div>
+                    <h2 id="result-heading">Analysis result</h2>
+                    <p id="result-source" class="result-source"></p>
+                </div>
+                <span id="risk-level" class="risk-label">Risk level</span>
+            </div>
+
+            <div class="score-area">
+                <div class="score-number-wrap">
+                    <span class="score-caption">Predatory risk score</span>
+                    <div class="score-number"><span id="risk-score">0</span><span class="score-out-of">/100</span></div>
+                </div>
+                <div class="score-description">
+                    <div class="score-track" role="progressbar" aria-label="Predatory risk score" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="score-progress">
+                        <div id="score-bar" class="score-fill"></div>
+                    </div>
+                    <p id="result-summary">Your contract analysis will appear here.</p>
+                    <p id="flag-count" class="field-help"></p>
+                </div>
+            </div>
+
+            <div class="result-block">
+                <div class="block-heading">
+                    <h3>Clauses to review</h3>
+                    <span id="finding-count" class="count-label">0 found</span>
+                </div>
+                <div id="findings-list" class="findings-list">
+                    <p class="empty-state">No clauses have been analyzed yet.</p>
+                </div>
+            </div>
+
+            <div class="result-block email-block">
+                <div class="block-heading">
+                    <div>
+                        <h3>Suggested message to the company</h3>
+                        <p class="field-help">Review and edit this draft before sending it yourself.</p>
+                    </div>
+                    <button type="button" id="copy-email-button" class="button button-secondary button-small">Copy email</button>
+                </div>
+                <textarea id="protection-email" rows="12" readonly aria-label="Suggested protection email"></textarea>
+                <p id="copy-message" class="message" role="status" aria-live="polite"></p>
+            </div>
+
+            <p id="result-disclaimer" class="disclaimer"></p>
+        </section>
+
+        <section id="scan-history" class="panel history-panel" aria-labelledby="history-heading">
+            <div class="section-heading history-heading-row">
+                <div>
+                    <h2 id="history-heading">Recent scans</h2>
+                    <p>Your recent analysis results on this deployment.</p>
+                </div>
+                <button type="button" id="refresh-history-button" class="button button-secondary button-small">Refresh</button>
+            </div>
+            <div id="history-list" class="history-list">
+                <p class="empty-state">Loading scan history...</p>
+            </div>
+            <p id="history-message" class="message" role="status" aria-live="polite"></p>
+        </section>
+
+        <footer class="page-footer">
+            <p>Contract X-Ray provides general information, not legal advice. Always review the full agreement.</p>
+        </footer>
+    </main>
+
+    <script>
+        const analysisForm = document.getElementById("analysis-form");
+        const fileInput = document.getElementById("contract-file");
+        const urlInput = document.getElementById("contract-url");
+        const analyzeButton = document.getElementById("analyze-button");
+        const clearButton = document.getElementById("clear-button");
+        const formMessage = document.getElementById("form-message");
+        const resultSection = document.getElementById("result-section");
+        const findingsList = document.getElementById("findings-list");
+        const historyList = document.getElementById("history-list");
+        const historyMessage = document.getElementById("history-message");
+        const protectionEmail = document.getElementById("protection-email");
+
+        function showMessage(element, message, type = "") {
+            element.textContent = message;
+            element.className = type ? `message ${type}` : "message";
+        }
+
+        function createTextElement(tagName, className, text) {
+            const element = document.createElement(tagName);
+            if (className) {
+                element.className = className;
+            }
+            element.textContent = text || "";
+            return element;
+        }
+
+        function getRiskClass(riskLevel) {
+            const level = String(riskLevel || "low").toLowerCase();
+            if (level.includes("very high")) return "risk-very-high";
+            if (level.includes("high")) return "risk-high";
+            if (level.includes("moderate")) return "risk-moderate";
+            return "risk-low";
+        }
+
+        function formatDate(dateValue) {
+            if (!dateValue) return "Date unavailable";
+            const date = new Date(dateValue);
+            if (Number.isNaN(date.getTime())) return "Date unavailable";
+            return date.toLocaleString();
+        }
+
+        function renderFindings(findings) {
+            findingsList.replaceChildren();
+            const safeFindings = Array.isArray(findings) ? findings : [];
+            document.getElementById("finding-count").textContent = `${safeFindings.length} found`;
+
+            if (safeFindings.length === 0) {
+                findingsList.appendChild(createTextElement(
+                    "p",
+                    "empty-state",
+                    "No matching red-flag patterns were found. This does not guarantee that the contract is risk-free."
+                ));
+                return;
+            }
+
+            safeFindings.forEach((finding) => {
+                const card = document.createElement("article");
+                card.className = "finding-card";
+
+                const topRow = document.createElement("div");
+                topRow.className = "finding-top-row";
+                topRow.appendChild(createTextElement("h4", "finding-title", finding.title || "Clause to review"));
+                topRow.appendChild(createTextElement(
+                    "span",
+                    `severity-label ${getRiskClass(finding.severity)}`,
+                    finding.severity || "Review"
+                ));
+                card.appendChild(topRow);
+
+                if (finding.clause) {
+                    const quote = createTextElement("blockquote", "clause-quote", `“${finding.clause}”`);
+                    card.appendChild(quote);
+                }
+
+                if (finding.explanation) {
+                    card.appendChild(createTextElement("p", "finding-explanation", finding.explanation));
+                }
+                if (finding.impact) {
+                    const impact = document.createElement("p");
+                    impact.className = "finding-detail";
+                    const impactLabel = createTextElement("strong", "", "Why it matters: ");
+                    impact.append(impactLabel, document.createTextNode(finding.impact));
+                    card.appendChild(impact);
+                }
+                if (finding.suggested_action) {
+                    const action = document.createElement("p");
+                    action.className = "finding-detail";
+                    const actionLabel = createTextElement("strong", "", "Suggested action: ");
+                    action.append(actionLabel, document.createTextNode(finding.suggested_action));
+                    card.appendChild(action);
+                }
+
+                findingsList.appendChild(card);
+            });
+        }
+
+        function renderAnalysis(data) {
+            const score = Math.max(0, Math.min(100, Number(data.risk_score) || 0));
+            const riskLevel = data.risk_level || "Low";
+            const riskLabel = document.getElementById("risk-level");
+            const scoreProgress = document.getElementById("score-progress");
+
+            document.getElementById("risk-score").textContent = score;
+            document.getElementById("score-bar").style.width = `${score}%`;
+            scoreProgress.setAttribute("aria-valuenow", String(score));
+            document.getElementById("result-summary").textContent = data.summary || "Analysis completed.";
+            document.getElementById("flag-count").textContent = `${Number(data.total_flags) || 0} possible risk area(s) detected`;
+
+            riskLabel.textContent = riskLevel;
+            riskLabel.className = `risk-label ${getRiskClass(riskLevel)}`;
+
+            const sourceParts = [];
+            if (data.company_name) sourceParts.push(data.company_name);
+            if (data.source_name) sourceParts.push(data.source_name);
+            if (data.source_type) sourceParts.push(String(data.source_type).toUpperCase());
+            document.getElementById("result-source").textContent = sourceParts.join(" · ");
+
+            renderFindings(data.findings);
+            protectionEmail.value = data.protection_email || "No email draft is available for this scan.";
+            document.getElementById("result-disclaimer").textContent = data.disclaimer || "This scan is for general information only, not legal advice.";
+            resultSection.hidden = false;
+        }
+
+        async function readJsonResponse(response) {
+            let data;
+            try {
+                data = await response.json();
+            } catch (_error) {
+                throw new Error("The server returned an unreadable response. Please try again.");
+            }
+            if (!response.ok || data.success === false) {
+                throw new Error(data.error || "The request could not be completed.");
+            }
+            return data;
+        }
+
+        analysisForm.addEventListener("submit", async (event) => {
+            event.preventDefault();
+            showMessage(formMessage, "");
+
+            const selectedFile = fileInput.files[0];
+            const enteredUrl = urlInput.value.trim();
+            if (!selectedFile && !enteredUrl) {
+                showMessage(formMessage, "Choose a PDF/screenshot or enter a website URL.", "message-error");
+                return;
+            }
+            if (selectedFile && enteredUrl) {
+                showMessage(formMessage, "Use either a file or a URL, not both in the same scan.", "message-error");
+                return;
+            }
+
+            const formData = new FormData();
+            const companyName = document.getElementById("company-name").value.trim();
+            if (companyName) formData.append("company_name", companyName);
+            if (selectedFile) formData.append("file", selectedFile);
+            if (enteredUrl) formData.append("url", enteredUrl);
+
+            analyzeButton.disabled = true;
+            analyzeButton.textContent = "Analyzing...";
+            showMessage(formMessage, "Your contract is being checked. This may take a moment.");
+
+            try {
+                const response = await fetch("/api/analyze", {
+                    method: "POST",
+                    body: formData
+                });
+                const data = await readJsonResponse(response);
+                renderAnalysis(data);
+                showMessage(formMessage, "Analysis completed.", "message-success");
+                await loadHistory();
+                resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+            } catch (error) {
+                showMessage(formMessage, error.message || "Something went wrong. Please try again.", "message-error");
+            } finally {
+                analyzeButton.disabled = false;
+                analyzeButton.textContent = "Analyze contract";
+            }
+        });
+
+        clearButton.addEventListener("click", () => {
+            showMessage(formMessage, "");
+            resultSection.hidden = true;
+        });
+
+        async function loadHistory() {
+            historyList.replaceChildren(createTextElement("p", "empty-state", "Loading scan history..."));
+            showMessage(historyMessage, "");
+
+            try {
+                const response = await fetch("/api/history?limit=20");
+                const data = await readJsonResponse(response);
+                renderHistory(data.history || []);
+            } catch (error) {
+                historyList.replaceChildren(createTextElement("p", "empty-state", "Could not load scan history."));
+                showMessage(historyMessage, error.message, "message-error");
+            }
+        }
+
+        function renderHistory(history) {
+            historyList.replaceChildren();
+            if (!Array.isArray(history) || history.length === 0) {
+                historyList.appendChild(createTextElement("p", "empty-state", "No scans yet. Your completed scans will appear here."));
+                return;
+            }
+
+            history.forEach((scan) => {
+                const row = document.createElement("div");
+                row.className = "history-row";
+
+                const details = document.createElement("div");
+                details.className = "history-details";
+                details.appendChild(createTextElement("strong", "history-company", scan.company_name || scan.source_name || "Unnamed contract"));
+                details.appendChild(createTextElement("span", "history-meta", `${formatDate(scan.created_at)} · ${scan.source_type || "document"}`));
+
+                const score = createTextElement("span", `history-score ${getRiskClass(scan.risk_level)}`, `${Number(scan.risk_score) || 0}/100`);
+                const actions = document.createElement("div");
+                actions.className = "history-actions";
+
+                const viewButton = createTextElement("button", "button button-secondary button-small", "View");
+                viewButton.type = "button";
+                viewButton.addEventListener("click", () => loadScanDetails(scan.id));
+
+                const deleteButton = createTextElement("button", "button button-text button-small", "Delete");
+                deleteButton.type = "button";
+                deleteButton.addEventListener("click", () => deleteScan(scan.id));
+
+                actions.append(viewButton, deleteButton);
+                row.append(details, score, actions);
+                historyList.appendChild(row);
+            });
+        }
+
+        async function loadScanDetails(scanId) {
+            showMessage(historyMessage, "Loading saved scan...");
+            try {
+                const response = await fetch(`/api/history/${encodeURIComponent(scanId)}`);
+                const data = await readJsonResponse(response);
+                renderAnalysis(data);
+                showMessage(historyMessage, "Saved scan loaded.", "message-success");
+                resultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+            } catch (error) {
+                showMessage(historyMessage, error.message, "message-error");
+            }
+        }
+
+        async function deleteScan(scanId) {
+            if (!window.confirm("Delete this scan from history?")) return;
+            showMessage(historyMessage, "Deleting scan...");
+            try {
+                const response = await fetch(`/api/history/${encodeURIComponent(scanId)}`, {
+                    method: "DELETE"
+                });
+                await readJsonResponse(response);
+                showMessage(historyMessage, "Scan deleted.", "message-success");
+                await loadHistory();
+            } catch (error) {
+                showMessage(historyMessage, error.message, "message-error");
+            }
+        }
+
+        document.getElementById("refresh-history-button").addEventListener("click", loadHistory);
+
+        document.getElementById("copy-email-button").addEventListener("click", async () => {
+            if (!protectionEmail.value.trim()) {
+                showMessage(document.getElementById("copy-message"), "There is no email draft to copy.", "message-error");
+                return;
+            }
+            try {
+                await navigator.clipboard.writeText(protectionEmail.value);
+                showMessage(document.getElementById("copy-message"), "Email draft copied.", "message-success");
+            } catch (_error) {
+                protectionEmail.focus();
+                protectionEmail.select();
+                showMessage(document.getElementById("copy-message"), "Select the text and copy it manually.");
+            }
+        });
+
+        loadHistory();
+    </script>
+</body>
+</html>
